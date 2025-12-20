@@ -1,0 +1,17 @@
+# PromptGuard Requirements
+# Core dependencies (minimal - most functionality is pure Python)
+
+# Optional but recommended for comprehensive evaluation
+psutil>=5.9.0  # For memory profiling in evaluation scripts
+
+# For YAML policy files (if using YAML-based policies)
+PyYAML>=6.0
+
+# For ML model (if using the trained classifier)
+scikit-learn>=1.0.0
+numpy>=1.21.0
+
+# For API server (optional - only needed if using api_server.py)
+flask>=2.0.0
+flask-cors>=3.0.0
+

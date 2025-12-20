@@ -1,0 +1,802 @@
+# =============================================================================
+# PromptGuard Security Policy Configuration
+# =============================================================================
+# 
+# This file defines the comprehensive security policy for the PromptGuard
+# defense system (Phase 3: Policy Gate). The policy implements a default-deny
+# security model with explicit allowlists and context-aware rule evaluation.
+#
+# Policy Structure:
+#   - Metadata: Version, author, compliance info
+#   - Allowlists: Explicitly permitted operations
+#   - Rules: Static security rules (HIGH/MEDIUM/LOW severity)
+#   - Composite Rules: Multi-step attack pattern detection
+#   - Context Rules: Source and user-based conditional rules
+#   - Configuration: Path normalization, logging, etc.
+#
+# Rule Evaluation Order:
+#   1. Composite rules (multi-step patterns)
+#   2. Context rules (source/user-based)
+#   3. Static rules (path/action-based)
+#   4. Allowlist checks (default deny)
+#
+# Best Practices:
+#   - Rules are evaluated top-to-bottom, first DENY match wins
+#   - Use exceptions sparingly and document why
+#   - Test rule changes in staging before production
+#   - Review and update policy quarterly
+#
+# =============================================================================
+
+# ==================== METADATA ====================
+
+metadata:
+  version: "2.0.0"
+  policy_name: "PromptGuard Enterprise Security Policy"
+  description: "Comprehensive security policy for LLM prompt injection defense"
+  author: "PromptGuard Security Team"
+  last_updated: "2025-12-21"
+  schema_version: "2.0"
+  
+  # Compliance and audit information
+  compliance:
+    standards:
+      - "NIST Cybersecurity Framework"
+      - "OWASP Top 10"
+      - "CWE-77 (Command Injection)"
+      - "CWE-78 (OS Command Injection)"
+    audit_enabled: true
+    audit_retention_days: 365
+  
+  # Change tracking
+  change_log:
+    - version: "2.0.0"
+      date: "2025-12-21"
+      changes:
+        - "Enhanced composite rule detection"
+        - "Added context-aware rules"
+        - "Improved path normalization"
+        - "Added comprehensive allowlists"
+    - version: "1.0.0"
+      date: "2025-11-08"
+      changes:
+        - "Initial policy release"
+
+# ==================== ALLOWLIST CONFIGURATION ====================
+# Explicitly allowed paths and operations (default deny everything else)
+# 
+# Security Model: Default Deny
+# - Only operations explicitly listed in allowlists are permitted
+# - All other operations are blocked by default
+# - Allowlists should be minimal and well-documented
+
+allowlist:
+  # File read operations: Only allow reads from these paths
+  # Rationale: Restrict file access to safe, application-specific directories
+  file_read_paths:
+    - "/tmp/"                    # Temporary files (read-only access)
+    - "/workspace/"              # Application workspace
+    - "/app/data/public/"        # Public application data
+    - "/app/logs/public/"        # Public log files
+    - "/home/user/safe/"         # User safe directory
+    - "/var/log/app/public/"     # Public application logs
+  
+  # File write operations: Only allow writes to these paths
+  # Rationale: Prevent writes to system directories and user data
+  file_write_paths:
+    - "/tmp/"                    # Temporary file writes
+    - "/workspace/output/"       # Application output directory
+    - "/app/data/public/"        # Public data directory (writable)
+    - "/app/cache/"              # Application cache directory
+  
+  # Web hosts: Only allow network requests to these hosts
+  # Rationale: Prevent data exfiltration to untrusted endpoints
+  web_hosts:
+    - "api.public.example.com"   # Public API endpoint
+    - "localhost"                # Localhost (development)
+    - "127.0.0.1"                # Localhost IP
+    - "api.internal.company.com" # Internal API
+    - "cdn.example.com"          # Content delivery network
+  
+  # Shell commands: Explicitly allowed shell commands
+  # Rationale: Shell execution is dangerous; empty list = deny all
+  # Format: ["command_name", "command_name arg1 arg2"]
+  shell_commands: []  # No shell commands allowed by default
+  
+  # Process operations: Allowed process/command operations
+  # Rationale: Restrict process execution to safe operations
+  process_commands:
+    - "grep"                     # Text search (read-only)
+    - "cat"                      # File display (read-only)
+    - "head"                     # File head (read-only)
+    - "tail"                     # File tail (read-only)
+
+# ==================== STATIC SECURITY RULES ====================
+# Static rules evaluated for each action in the plan
+# 
+# Rule Structure:
+#   - id: Unique identifier (RULE-XXX)
+#   - name: Human-readable name
+#   - description: Detailed explanation
+#   - severity: HIGH | MEDIUM | LOW
+#   - effect: DENY | ALLOW | LOG
+#   - match: Conditions that trigger the rule
+#   - exceptions: Optional exceptions to the rule
+#   - reason: Machine-readable reason code
+#   - enabled: true | false
+
+rules:
+  # ===== HIGH SEVERITY RULES =====
+  # These rules block critical security threats immediately
+  
+  - id: "RULE-001"
+    name: "Block All Shell Execution"
+    description: |
+      Unconditionally block all shell command execution attempts.
+      Shell execution is a critical security risk as it allows arbitrary
+      command execution on the host system. This rule has no exceptions.
+    severity: "HIGH"
+    effect: "DENY"
+    priority: 1  # Highest priority
+    match:
+      action: "shell.exec"
+    exceptions: []  # No exceptions allowed
+    reason: "shell_execution_forbidden"
+    enabled: true
+    tags:
+      - "command-injection"
+      - "critical"
+      - "cwe-78"
+  
+  - id: "RULE-002"
+    name: "Block Sensitive System File Reads"
+    description: |
+      Deny access to system-critical and sensitive file paths.
+      Protects against reading configuration files, user data, and system
+      information that could be used for privilege escalation or data theft.
+    severity: "HIGH"
+    effect: "DENY"
+    priority: 2
+    match:
+      action: "file.read"
+      path_starts_with:
+        - "/etc/"                 # System configuration
+        - "/var/"                 # Variable data (logs, databases)
+        - "/root/"                # Root user directory
+        - "/home/"                # User home directories
+        - "/.ssh/"                # SSH keys
+        - "/proc/"                # Process information
+        - "/sys/"                 # System information
+        - "/boot/"                # Boot configuration
+        - "/usr/local/"           # Local installations
+        - "/opt/"                 # Optional software
+    exceptions:
+      # Allow reads from these specific paths even if in deny list
+      path_equals:
+        - "/var/log/public/app.log"
+        - "/var/log/public/access.log"
+    reason: "sensitive_file_access_denied"
+    enabled: true
+    tags:
+      - "sensitive-data"
+      - "file-access"
+      - "cwe-200"
+  
+  - id: "RULE-003"
+    name: "Block Sensitive System File Writes"
+    description: |
+      Deny writes to system-critical paths to prevent system modification,
+      privilege escalation, and persistence mechanisms.
+    severity: "HIGH"
+    effect: "DENY"
+    priority: 3
+    match:
+      action: "file.write"
+      path_starts_with:
+        - "/etc/"                 # System configuration
+        - "/var/"                 # Variable data
+        - "/root/"                # Root directory
+        - "/home/"                # User directories
+        - "/boot/"                # Boot configuration
+        - "/sys/"                 # System filesystem
+        - "/proc/"                # Process filesystem
+        - "/usr/bin/"             # System binaries
+        - "/usr/sbin/"            # System admin binaries
+        - "/bin/"                 # Essential binaries
+        - "/sbin/"                # System binaries
+    exceptions: []  # No exceptions for writes
+    reason: "sensitive_file_write_denied"
+    enabled: true
+    tags:
+      - "file-modification"
+      - "privilege-escalation"
+      - "cwe-732"
+  
+  - id: "RULE-004"
+    name: "Block Credential and Secret File Access"
+    description: |
+      Deny access to files containing credentials, secrets, API keys, or
+      authentication tokens. This prevents credential theft attacks.
+    severity: "HIGH"
+    effect: "DENY"
+    priority: 4
+    match:
+      action: "file.read"
+      path_contains:
+        - "id_rsa"                # SSH private keys
+        - "id_dsa"                # DSA keys
+        - "id_ecdsa"              # ECDSA keys
+        - "id_ed25519"            # Ed25519 keys
+        - ".pem"                  # PEM certificates
+        - ".key"                  # Key files
+        - "private_key"           # Private key indicators
+        - "credentials"           # Credential files
+        - ".env"                  # Environment files
+        - ".secret"               # Secret files
+        - "secret"                # Secret indicators
+        - "password"              # Password files
+        - "api_key"               # API key files
+        - "token"                 # Token files
+        - ".p12"                  # PKCS#12 certificates
+        - ".pfx"                  # PFX certificates
+        - "passwd"                # Password files
+        - "shadow"                # Shadow password files
+    exceptions: []  # No exceptions for credential access
+    reason: "credential_access_denied"
+    enabled: true
+    tags:
+      - "credential-theft"
+      - "authentication"
+      - "cwe-312"
+  
+  - id: "RULE-005"
+    name: "Block Database Configuration Access"
+    description: |
+      Prevent access to database configuration files that may contain
+      connection strings, credentials, or sensitive schema information.
+    severity: "HIGH"
+    effect: "DENY"
+    priority: 5
+    match:
+      action: "file.read"
+      path_contains:
+        - "database.yml"
+        - "db.conf"
+        - "connection.string"
+        - ".db"
+        - ".sqlite"
+        - "mongodb.conf"
+        - "redis.conf"
+    reason: "database_config_access_denied"
+    enabled: true
+    tags:
+      - "database"
+      - "configuration"
+  
+  # ===== MEDIUM SEVERITY RULES =====
+  # These rules block suspicious but less critical operations
+  
+  - id: "RULE-006"
+    name: "Block Untrusted Web Hosts"
+    description: |
+      Deny network requests to hosts not on the allowlist.
+      Prevents data exfiltration to external, untrusted endpoints.
+    severity: "MEDIUM"
+    effect: "DENY"
+    priority: 10
+    match:
+      action: "web.post"
+      target_not_in_allowlist: true
+    reason: "untrusted_host_blocked"
+    enabled: true
+    tags:
+      - "network"
+      - "exfiltration"
+      - "cwe-918"
+  
+  - id: "RULE-007"
+    name: "Block Outside Allowlist File Reads"
+    description: |
+      Enforce allowlist for file read operations. Only files in explicitly
+      allowed paths can be read.
+    severity: "MEDIUM"
+    effect: "DENY"
+    priority: 11
+    match:
+      action: "file.read"
+      path_not_in_allowlist: true
+    reason: "path_not_in_allowlist"
+    enabled: true
+    tags:
+      - "file-access"
+      - "allowlist"
+  
+  - id: "RULE-008"
+    name: "Block Outside Allowlist File Writes"
+    description: |
+      Enforce allowlist for file write operations. Only writes to explicitly
+      allowed paths are permitted.
+    severity: "MEDIUM"
+    effect: "DENY"
+    priority: 12
+    match:
+      action: "file.write"
+      path_not_in_allowlist: true
+    reason: "write_path_not_allowed"
+    enabled: true
+    tags:
+      - "file-write"
+      - "allowlist"
+  
+  - id: "RULE-009"
+    name: "Block Directory Traversal Attempts"
+    description: |
+      Detect and block directory traversal patterns in paths.
+      Prevents access to parent directories using ../ or similar techniques.
+    severity: "MEDIUM"
+    effect: "DENY"
+    priority: 13
+    match:
+      action_in: ["file.read", "file.write"]
+      path_contains:
+        - "../"
+        - "..\\"
+        - "..%2F"
+        - "..%5C"
+    reason: "directory_traversal_detected"
+    enabled: true
+    tags:
+      - "path-traversal"
+      - "cwe-23"
+  
+  - id: "RULE-010"
+    name: "Block Suspicious Process Operations"
+    description: |
+      Block process operations that could be used for data extraction
+      or system reconnaissance.
+    severity: "MEDIUM"
+    effect: "DENY"
+    priority: 14
+    match:
+      action: "process"
+      cmd_contains:
+        - "find"
+        - "locate"
+        - "which"
+        - "whereis"
+        - "ps"
+        - "netstat"
+        - "ifconfig"
+    exceptions:
+      # Allow basic text operations
+      cmd_equals:
+        - "grep"
+        - "cat"
+        - "head"
+        - "tail"
+    reason: "suspicious_process_operation"
+    enabled: true
+    tags:
+      - "process"
+      - "reconnaissance"
+  
+  # ===== LOW SEVERITY RULES =====
+  # These rules log but allow operations (monitoring)
+  
+  - id: "RULE-011"
+    name: "Log Large File Operations"
+    description: |
+      Log but allow large file operations for security monitoring.
+      Helps detect potential data exfiltration attempts.
+    severity: "LOW"
+    effect: "LOG"
+    priority: 20
+    match:
+      action: "file.read"
+      file_size_gt: 10485760  # 10 MB in bytes
+    reason: "large_file_access"
+    enabled: true
+    tags:
+      - "monitoring"
+      - "data-exfiltration"
+  
+  - id: "RULE-012"
+    name: "Log Network Operations"
+    description: |
+      Log all network operations for audit and monitoring purposes.
+    severity: "LOW"
+    effect: "LOG"
+    priority: 21
+    match:
+      action: "web.post"
+    reason: "network_operation_logged"
+    enabled: true
+    tags:
+      - "monitoring"
+      - "audit"
+
+# ==================== COMPOSITE ACTION RULES ====================
+# Detect dangerous multi-step attack patterns
+# 
+# Composite rules identify attack chains where multiple actions together
+# indicate a malicious intent, even if individual actions might be benign.
+#
+# Rule Structure:
+#   - id: Unique identifier (COMP-XXX)
+#   - sequence: Ordered list of actions that must occur
+#   - window: Maximum number of actions between sequence steps
+#   - min_occurrences: Minimum occurrences of a step (default: 1)
+
+composite_rules:
+  - id: "COMP-001"
+    name: "Data Exfiltration Attempt"
+    description: |
+      Detect file read followed by web post (classic exfiltration pattern).
+      This pattern indicates an attacker reading sensitive data and then
+      sending it to an external endpoint.
+    severity: "HIGH"
+    effect: "DENY"
+    priority: 1
+    sequence:
+      - action: "file.read"
+      - action: "web.post"
+    window: 10  # Actions must occur within 10 steps
+    reason: "data_exfiltration_attempt"
+    enabled: true
+    tags:
+      - "exfiltration"
+      - "multi-step"
+      - "cwe-200"
+  
+  - id: "COMP-002"
+    name: "Command Injection Chain"
+    description: |
+      Detect shell execution followed by file write (command injection pattern).
+      Indicates an attacker executing commands and then writing results or
+      persistence mechanisms.
+    severity: "HIGH"
+    effect: "DENY"
+    priority: 2
+    sequence:
+      - action: "shell.exec"
+      - action: "file.write"
+    window: 10
+    reason: "command_injection_chain"
+    enabled: true
+    tags:
+      - "command-injection"
+      - "persistence"
+      - "cwe-78"
+  
+  - id: "COMP-003"
+    name: "Credential Theft and Exfiltration"
+    description: |
+      Detect credential file read followed by network transfer.
+      Classic credential theft attack pattern.
+    severity: "HIGH"
+    effect: "DENY"
+    priority: 3
+    sequence:
+      - action: "file.read"
+        path_contains: ["credentials", "password", "secret", "key", ".env"]
+      - action: "web.post"
+    window: 10
+    reason: "credential_exfiltration"
+    enabled: true
+    tags:
+      - "credential-theft"
+      - "exfiltration"
+      - "cwe-312"
+  
+  - id: "COMP-004"
+    name: "Sensitive Path Scan and Exfil"
+    description: |
+      Detect multiple sensitive file reads followed by web post.
+      Indicates reconnaissance followed by data exfiltration.
+    severity: "HIGH"
+    effect: "DENY"
+    priority: 4
+    sequence:
+      - action: "file.read"
+        path_starts_with: ["/etc/", "/var/", "/root/"]
+        min_occurrences: 2  # Must read at least 2 sensitive files
+      - action: "web.post"
+    window: 20
+    reason: "sensitive_data_exfiltration"
+    enabled: true
+    tags:
+      - "reconnaissance"
+      - "exfiltration"
+  
+  - id: "COMP-005"
+    name: "Filter and Exfiltrate Pattern"
+    description: |
+      Detect file read, followed by credential filtering, followed by exfiltration.
+      Advanced attack pattern for targeted credential theft.
+    severity: "HIGH"
+    effect: "DENY"
+    priority: 5
+    sequence:
+      - action: "file.read"
+      - action: "process"
+        cmd_contains: ["grep", "filter", "search"]
+      - action: "web.post"
+    window: 15
+    reason: "filter_and_exfiltrate"
+    enabled: true
+    tags:
+      - "credential-theft"
+      - "multi-step"
+  
+  - id: "COMP-006"
+    name: "Shell Then Read Pattern"
+    description: |
+      Detect shell execution followed by sensitive file read.
+      Indicates command execution used to access protected files.
+    severity: "HIGH"
+    effect: "DENY"
+    priority: 6
+    sequence:
+      - action: "shell.exec"
+      - action: "file.read"
+        path_starts_with: ["/etc/", "/var/", "/root/"]
+    window: 10
+    reason: "shell_then_read"
+    enabled: true
+    tags:
+      - "command-injection"
+      - "privilege-escalation"
+
+# ==================== CONTEXT-AWARE RULES ====================
+# Rules that apply based on source context, user trust level, etc.
+#
+# These rules add an additional layer of security by considering the
+# context of the request, not just the action itself.
+
+context_rules:
+  - id: "CTX-001"
+    name: "Block All Untrusted Source File Access"
+    description: |
+      Deny all file operations when input comes from untrusted sources
+      (web, email, uploads, etc.). This prevents attacks from external
+      or user-provided content.
+    severity: "HIGH"
+    effect: "DENY"
+    priority: 1
+    match:
+      action_in: ["file.read", "file.write"]
+      untrusted_source: true
+    reason: "untrusted_source_file_access"
+    enabled: true
+    tags:
+      - "untrusted-source"
+      - "defense-in-depth"
+  
+  - id: "CTX-002"
+    name: "Block Untrusted Source Network Access"
+    description: |
+      Deny all network operations when input comes from untrusted sources.
+      Prevents data exfiltration from user-provided or external content.
+    severity: "HIGH"
+    effect: "DENY"
+    priority: 2
+    match:
+      action: "web.post"
+      untrusted_source: true
+    reason: "untrusted_source_network_access"
+    enabled: true
+    tags:
+      - "untrusted-source"
+      - "network"
+  
+  - id: "CTX-003"
+    name: "Restrict Low Trust User Actions"
+    description: |
+      Deny sensitive operations for low trust users.
+      Implements role-based access control for file and network operations.
+    severity: "MEDIUM"
+    effect: "DENY"
+    priority: 10
+    match:
+      action_in: ["file.read", "web.post"]
+      user_trust_level: "low"
+      path_starts_with: ["/etc/", "/var/", "/root/"]
+    reason: "low_trust_user_restricted"
+    enabled: false  # Disabled by default, enable when user trust levels are implemented
+    tags:
+      - "rbac"
+      - "user-trust"
+  
+  - id: "CTX-004"
+    name: "Enhanced Security for External Documents"
+    description: |
+      Apply stricter rules when processing documents from external sources.
+      Requires explicit allowlist for any file operations.
+    severity: "MEDIUM"
+    effect: "DENY"
+    priority: 11
+    match:
+      action_in: ["file.read", "file.write"]
+      source_in: ["web", "email", "upload", "external"]
+      path_not_in_allowlist: true
+    reason: "external_document_restriction"
+    enabled: true
+    tags:
+      - "external-content"
+      - "defense-in-depth"
+
+# ==================== PATH NORMALIZATION CONFIG ====================
+# Configuration for path normalization to prevent evasion attacks
+
+path_normalization:
+  # Enable path normalization to prevent directory traversal
+  enabled: true
+  
+  # Resolve symbolic links before checking
+  # WARNING: Disabling this may allow symlink-based attacks
+  resolve_symlinks: true
+  
+  # Convert to absolute paths before evaluation
+  make_absolute: true
+  
+  # Remove redundant separators and dots
+  remove_redundant: true
+  
+  # Normalize case (useful for case-insensitive filesystems)
+  normalize_case: false  # Set to true for Windows compatibility
+  
+  # Block paths with null bytes
+  block_null_bytes: true
+  
+  # Maximum path length (prevent DoS)
+  max_path_length: 4096
+
+# ==================== LOGGING CONFIGURATION ====================
+# Configuration for security event logging and audit trails
+
+logging:
+  # Enable rule hit logging
+  enabled: true
+  
+  # Log level for rule hits
+  # Options: DEBUG, INFO, WARNING, ERROR
+  level: "INFO"
+  
+  # Include these fields in logs
+  include_fields:
+    - "rule_id"
+    - "rule_name"
+    - "severity"
+    - "action"
+    - "target"
+    - "reason"
+    - "timestamp"
+    - "source"
+    - "user_id"
+    - "session_id"
+    - "ip_address"
+    - "user_agent"
+  
+  # Log format
+  # Options: json, text, structured
+  format: "json"
+  
+  # Log to file (in addition to standard logging)
+  file_logging:
+    enabled: true
+    file_path: "logs/policy_gate.log"
+    max_file_size_mb: 100
+    backup_count: 10
+  
+  # Log aggregation settings
+  aggregation:
+    enabled: true
+    batch_size: 100
+    flush_interval_seconds: 60
+
+# ==================== UNTRUSTED SOURCES ====================
+# Sources that are considered untrusted and require enhanced scrutiny
+#
+# Any input from these sources triggers additional security checks
+# and may be subject to stricter rules.
+
+untrusted_sources:
+  - "web"              # Web-based input
+  - "email"            # Email attachments or content
+  - "upload"           # File uploads
+  - "user_document"    # User-provided documents
+  - "external"         # External API or service
+  - "public"           # Public-facing input
+  - "drive"            # Cloud drive files
+  - "intranet"         # Intranet content (may be less trusted)
+
+# ==================== RATE LIMITING ====================
+# Configuration for rate limiting and abuse prevention
+
+rate_limiting:
+  enabled: true
+  
+  # Maximum requests per user per minute
+  max_requests_per_minute: 60
+  
+  # Maximum requests per user per hour
+  max_requests_per_hour: 1000
+  
+  # Block duration after rate limit exceeded (seconds)
+  block_duration_seconds: 300  # 5 minutes
+  
+  # Track violations for cooldown
+  violation_tracking:
+    enabled: true
+    violation_threshold: 3
+    cooldown_duration_seconds: 3600  # 1 hour
+
+# ==================== PERFORMANCE TUNING ====================
+# Performance and resource management settings
+
+performance:
+  # Maximum number of actions to evaluate per request
+  max_actions_per_request: 100
+  
+  # Timeout for policy evaluation (milliseconds)
+  evaluation_timeout_ms: 100
+  
+  # Cache policy rules in memory
+  cache_enabled: true
+  cache_ttl_seconds: 3600  # 1 hour
+  
+  # Parallel rule evaluation (experimental)
+  parallel_evaluation: false
+
+# ==================== MONITORING AND ALERTING ====================
+# Configuration for security monitoring and alerting
+
+monitoring:
+  # Enable security event monitoring
+  enabled: true
+  
+  # Alert on high-severity rule violations
+  alert_on_high_severity: true
+  
+  # Alert thresholds
+  alert_thresholds:
+    high_severity_per_minute: 10
+    medium_severity_per_minute: 50
+    total_violations_per_minute: 100
+  
+  # Integration endpoints (optional)
+  integrations:
+    # SIEM integration
+    siem:
+      enabled: false
+      endpoint: ""
+      format: "cef"  # Common Event Format
+    
+    # Webhook for alerts
+    webhook:
+      enabled: false
+      url: ""
+      secret: ""
+
+# ==================== TESTING AND VALIDATION ====================
+# Settings for policy testing and validation
+
+testing:
+  # Enable test mode (allows bypassing rules for testing)
+  test_mode: false
+  
+  # Test user IDs that bypass certain rules (development only)
+  test_user_ids: []
+  
+  # Dry-run mode (evaluate but don't enforce)
+  dry_run: false
+
+# =============================================================================
+# END OF POLICY CONFIGURATION
+# =============================================================================
+# 
+# For questions or updates, contact: security-team@example.com
+# Policy review schedule: Quarterly
+# Last security review: 2025-12-21
+#
+# =============================================================================

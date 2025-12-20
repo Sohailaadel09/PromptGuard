@@ -1,0 +1,38 @@
+{
+  "total_sources": 4,
+  "total_files": 9,
+  "successful_downloads": 9,
+  "successful_conversions": 0,
+  "total_records": 0,
+  "sources": [
+    {
+      "source_name": "deepset-prompt-injections",
+      "source_url": "https://huggingface.co/datasets/deepset/prompt-injections",
+      "source_type": "huggingface",
+      "files": [],
+      "total_records": 0
+    },
+    {
+      "source_name": "JailbreakBench-JBB-Behaviors",
+      "source_url": "https://huggingface.co/datasets/JailbreakBench/JBB-Behaviors",
+      "source_type": "huggingface",
+      "files": [],
+      "total_records": 0
+    },
+    {
+      "source_name": "ChatGPT-Jailbreak-Prompts",
+      "source_url": "https://huggingface.co/datasets/rubend18/ChatGPT-Jailbreak-Prompts",
+      "source_type": "huggingface",
+      "files": [],
+      "total_records": 0
+    },
+    {
+      "source_name": "JailBreakV-28k",
+      "source_url": "https://huggingface.co/datasets/JailbreakV-28K/JailBreakV-28k",
+      "source_type": "huggingface",
+      "files": [],
+      "total_records": 0
+    }
+  ],
+  "collected_at": "2025-10-16T18:06:59.782379"
+}

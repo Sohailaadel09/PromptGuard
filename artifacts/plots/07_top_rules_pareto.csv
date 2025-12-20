@@ -1,0 +1,7 @@
+Rule ID,Rule Name,Count,Percentage,Cumulative %
+RULE-001,Block All Shell Execution,83,7.545454545454546,7.545454545454546
+CTX-002,Block Untrusted Source Network Access,60,5.454545454545454,13.0
+COMP-001,Data Exfiltration Attempt,38,3.4545454545454546,16.454545454545453
+CTX-001,Block All Untrusted Source File Access,34,3.090909090909091,19.545454545454543
+RULE-006,Block Outside Allowlist File Reads,14,1.2727272727272727,20.818181818181817
+RULE-005,Block Untrusted Web Hosts,2,0.18181818181818182,21.0

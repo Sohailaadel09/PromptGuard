@@ -1,0 +1,10 @@
+{
+  "total_sources_processed": 21,
+  "successful_sources": 5,
+  "failed_sources": 16,
+  "github_success": 1,
+  "huggingface_success": 4,
+  "total_records_collected": 0,
+  "collected_data": [],
+  "collected_at": "2025-10-16T17:38:46.611888"
+}

@@ -1,0 +1,6 @@
+# Ignore raw data directories (cloned repositories)
+raw_data/
+*.git/
+
+# Keep generated data
+!generated/
